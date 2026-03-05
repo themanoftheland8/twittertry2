@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Caption Picker</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0f0e0c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="Captions" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg:       #0f0e0c;
+      --surface:  #1a1916;
+      --border:   rgba(255,251,240,0.08);
+      --text:     #fdf8ed;
+      --muted:    rgba(253,248,237,0.38);
+      --amber:    #f2a93b;
+      --amber-dk: #c4831a;
+      --blue:     #7eb8d4;
+      --green:    #85c49a;
+      --red:      #e06c6c;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { height: 100%; }
+
+    body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Subtle noise texture */
+    body::after {
+      content: '';
+      position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+      opacity: 0.025;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ─── LAYOUT ─── */
+    #app {
+      max-width: 430px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 0 0 env(safe-area-inset-bottom, 16px);
+    }
+
+    /* ─── TOPBAR ─── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(env(safe-area-inset-top, 12px) + 12px) 20px 14px;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+      background: var(--bg);
+    }
+
+    .wordmark {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.25rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .wordmark em {
+      font-style: italic;
+      color: var(--amber);
+    }
+
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--border);
+      transition: all 0.4s;
+    }
+    .dot.live   { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.pending { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: throb 2s infinite; }
+
+    @keyframes throb {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: 0.5; transform: scale(0.7); }
+    }
+
+    /* ─── SCREENS ─── */
+    .screen { display: none; flex: 1; flex-direction: column; }
+    .screen.active { display: flex; animation: rise 0.35s ease both; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── SETUP ─── */
+    .setup-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 32px 24px;
+      gap: 24px;
+    }
+
+    .setup-eyebrow {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2rem;
+      line-height: 1.15;
+      font-weight: 400;
+    }
+
+    .setup-desc {
+      font-size: 12px;
+      line-height: 1.8;
+      color: var(--muted);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    input[type="url"],
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px solid rgba(253,248,237,0.15);
+      border-radius: 0;
+      padding: 10px 2px;
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.1rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.25s;
+      -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input:focus {
+      border-bottom-color: var(--amber);
+    }
+    input::placeholder { color: rgba(253,248,237,0.18); }
+
+    .input-group {
+      position: relative;
+      padding-bottom: 4px;
+    }
+    .input-group .field-label {
+      display: block;
+      margin-bottom: 6px;
+    }
+    .input-suffix {
+      position: absolute;
+      right: 4px;
+      bottom: 14px;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .btn {
+      display: block; width: 100%;
+      padding: 14px 20px;
+      border: none; border-radius: 8px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .btn-amber  { background: var(--amber); color: #1a1410; }
+    .btn-amber:hover:not(:disabled) { background: var(--amber-dk); transform: translateY(-1px); }
+    .btn-ghost  { background: transparent; color: var(--muted); border: 1px solid var(--border); margin-top: 8px; }
+    .btn-ghost:hover { color: var(--text); border-color: rgba(253,248,237,0.2); }
+    .btn:disabled { opacity: 0.3; cursor: default; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+
+    /* ─── IDLE ─── */
+    .idle-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 40px 24px;
+      text-align: center;
+    }
+
+    .idle-glyph {
+      font-size: 3.5rem;
+      opacity: 0.18;
+      margin-bottom: 4px;
+      filter: grayscale(1);
+    }
+
+    .idle-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.4rem;
+      font-weight: 400;
+      color: rgba(253,248,237,0.35);
+    }
+
+    .idle-sub {
+      font-size: 11px;
+      line-height: 1.8;
+      color: var(--muted);
+      max-width: 240px;
+    }
+
+    .idle-actions {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 220px;
+    }
+
+    /* ─── CAPTION SCREEN ─── */
+    .caption-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .photo-container {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+      aspect-ratio: 4/3;
+      flex-shrink: 0;
+    }
+
+    .photo-container img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 0.4s;
+    }
+
+    .photo-shimmer {
+      position: absolute; inset: 0;
+      background: linear-gradient(
+        105deg,
+        transparent 40%,
+        rgba(253,248,237,0.04) 50%,
+        transparent 60%
+      );
+      background-size: 200% 100%;
+      animation: shim 1.4s infinite;
+    }
+    @keyframes shim {
+      from { background-position: 200% 0; }
+      to   { background-position: -200% 0; }
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: -6px;
+    }
+    .meta-label {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .meta-time {
+      font-size: 10px;
+      color: rgba(253,248,237,0.22);
+    }
+
+    /* Caption cards */
+    .captions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .caption-card {
+      position: relative;
+      padding: 16px 18px 40px 52px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .caption-card:active { transform: scale(0.985); }
+
+    .caption-card.sel-0 { border-color: var(--blue);  background: rgba(126,184,212,0.07); }
+    .caption-card.sel-1 { border-color: var(--amber); background: rgba(242,169,59,0.07); }
+    .caption-card.sel-2 { border-color: var(--green); background: rgba(133,196,154,0.07); }
+
+    .card-index {
+      position: absolute;
+      left: 16px; top: 18px;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    .caption-card.sel-0 .card-index { border-color: var(--blue);  background: var(--blue);  color: #0f0e0c; }
+    .caption-card.sel-1 .card-index { border-color: var(--amber); background: var(--amber); color: #0f0e0c; }
+    .caption-card.sel-2 .card-index { border-color: var(--green); background: var(--green); color: #0f0e0c; }
+
+    .card-tone {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 7px;
+      color: var(--muted);
+      transition: color 0.2s;
+    }
+    .caption-card.sel-0 .card-tone { color: var(--blue); }
+    .caption-card.sel-1 .card-tone { color: var(--amber); }
+    .caption-card.sel-2 .card-tone { color: var(--green); }
+
+    .card-text {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      font-weight: 400;
+      color: var(--text);
+    }
+
+    .card-edit-btn {
+      position: absolute;
+      bottom: 10px; right: 12px;
+      background: rgba(242,169,59,0.12);
+      border: 1px solid rgba(242,169,59,0.35);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.7rem;
+      font-family: 'DM Mono', monospace;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-weight: 500;
+      color: var(--amber);
+      padding: 5px 10px;
+      transition: color 0.2s, background 0.2s;
+      line-height: 1;
+      z-index: 10;
+    }
+    .card-edit-btn:hover { background: rgba(242,169,59,0.22); }
+
+    .card-textarea {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      margin-top: 10px;
+      padding-top: 10px;
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: var(--text);
+      resize: none;
+      outline: none;
+      min-height: 80px;
+    }
+
+    .char-count {
+      font-size: 10px;
+      text-align: right;
+      margin-top: 4px;
+      transition: color 0.2s;
+    }
+    .char-count.over { color: var(--red); }
+    .char-count.ok   { color: var(--muted); }
+
+    /* Sticky confirm bar */
+    .confirm-bar {
+      padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 12px);
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      bottom: 0;
+    }
+
+    /* ─── SUCCESS ─── */
+    .success-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 28px;
+      gap: 20px;
+      text-align: center;
+    }
+
+    .checkmark {
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      background: rgba(133,196,154,0.12);
+      border: 1.5px solid var(--green);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2rem;
+      animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    @keyframes pop {
+      from { transform: scale(0); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+
+    .success-heading {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.8rem;
+      font-weight: 400;
+    }
+
+    .chosen-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      font-family: 'DM Serif Display', serif;
+      font-size: 1rem;
+      line-height: 1.55;
+      font-style: italic;
+      color: rgba(253,248,237,0.8);
+      max-width: 340px;
+    }
+
+    .success-note {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(253,248,237,0.22);
+    }
+
+    /* ─── HISTORY (inside idle) ─── */
+    .history-wrap {
+      padding: 0 20px 24px;
+      border-top: 1px solid var(--border);
+      margin-top: 8px;
+    }
+
+    .section-label {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 16px 0 12px;
+    }
+
+    .hist-item {
+      display: flex;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      align-items: flex-start;
+    }
+
+    .hist-thumb {
+      width: 40px; height: 40px;
+      border-radius: 6px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+
+    .hist-caption {
+      font-family: 'DM Serif Display', serif;
+      font-size: 0.875rem;
+      line-height: 1.4;
+      color: rgba(253,248,237,0.65);
+      font-style: italic;
+    }
+
+    .hist-time {
+      font-size: 10px;
+      color: rgba(253,248,237,0.2);
+      margin-top: 3px;
+    }
+
+    /* ─── TOAST ─── */
+    #toast {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: rgba(26,25,22,0.96);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 100px;
+      font-size: 12px;
+      white-space: nowrap;
+      z-index: 10000;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      backdrop-filter: blur(12px);
+      pointer-events: none;
+    }
+    #toast.up { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="wordmark">Caption<em>Picker</em></div>
+    <div class="badge">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusLabel">offline</span>
+    </div>
+  </div>
+
+  <!-- ── SETUP SCREEN ── -->
+  <div class="screen active" id="screenSetup">
+    <div class="setup-wrap">
+      <div>
+        <div class="setup-eyebrow">Settings</div>
+        <h1>Caption<br/>Picker</h1>
+      </div>
+
+      <div>
+        <label class="field-label">Notification window</label>
+        <p class="setup-desc" style="margin-bottom:12px">Pick a random time between these two intervals after each caption is saved.</p>
+        <div style="display:flex; gap:20px; align-items:flex-end">
+          <div style="flex:1" class="input-group">
+            <label class="field-label">Minimum</label>
+            <input type="number" id="minHours" min="0.25" max="167" step="0.25" value="1" />
+            <span class="input-suffix">hrs</span>
+          </div>
+          <div style="color:rgba(253,248,237,0.2); padding-bottom:12px; font-size:1rem; letter-spacing:0.1em">—</div>
+          <div style="flex:1" class="input-group">
+            <label class="field-label">Maximum</label>
+            <input type="number" id="maxHours" min="0.5" max="168" step="0.25" value="6" />
+            <span class="input-suffix">hrs</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="nextRunInfo" style="display:none; font-size:11px; color:var(--muted); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 14px; line-height:1.7">
+        <div id="nextRunText"></div>
+      </div>
+
+      <div>
+        <button class="btn btn-amber" onclick="saveSettings()">Save Settings</button>
+        <button class="btn btn-ghost" onclick="showScreen('screenIdle')" style="margin-top:8px">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── IDLE SCREEN ── -->
+  <div class="screen" id="screenIdle">
+    <div class="idle-body">
+      <div class="idle-glyph">📷</div>
+      <div class="idle-title">All caught up</div>
+      <p class="idle-sub">You'll get a notification when the next photo is ready to caption.</p>
+      <div class="idle-actions">
+        <button class="btn btn-amber" onclick="triggerPipeline()">▶ Run pipeline now</button>
+        <button class="btn btn-ghost" onclick="checkForPending()">Check for pending</button>
+        <button class="btn btn-ghost" onclick="openSettings()">⚙ Settings</button>
+      </div>
+    </div>
+    <div id="historyWrap" class="history-wrap" style="display:none">
+      <div class="section-label">Recent choices</div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- ── CAPTION SCREEN ── -->
+  <div class="screen" id="screenCaption">
+    <div class="caption-scroll" id="captionScroll">
+      <div class="photo-container">
+        <img id="captionImg" src="" alt="Photo" />
+        <div class="photo-shimmer" id="photoShimmer"></div>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Pick a caption</span>
+        <span class="meta-time" id="captionTime"></span>
+      </div>
+      <div class="captions-stack" id="captionsList"></div>
+    </div>
+    <div class="confirm-bar">
+      <button class="btn btn-amber" id="confirmBtn" disabled onclick="submitChoice()">
+        Confirm selection
+      </button>
+      <button class="btn btn-ghost" id="regenBtn" onclick="regenerateCaptions()" style="margin-top:8px">
+        ↺ Regenerate captions
+      </button>
+      <button class="btn btn-ghost" onclick="skipPhoto()" style="margin-top:8px; color:var(--red); border-color:rgba(224,108,108,0.25)">
+        ✕ Skip this photo
+      </button>
+    </div>
+  </div>
+
+  <!-- ── SUCCESS SCREEN ── -->
+  <div class="screen" id="screenSuccess">
+    <div class="success-body">
+      <div class="checkmark">✓</div>
+      <div class="success-heading">Saved!</div>
+      <div class="chosen-pill" id="chosenPill"></div>
+      <p class="success-note">Logged to Google Sheets · Pending post</p>
+      <button class="btn btn-ghost" style="max-width:180px;margin-top:8px" onclick="showScreen('screenIdle');loadHistory()">Back</button>
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+const BACKEND = ""; // All API calls use relative /api/ paths — this is kept for guard checks only
+let pending = null;
+let selected = null;
+
+const TONES = ['🔥 Spicy', '😂 Erotic & Funny', '🤓 Cute & Geeky'];
+const SEL_CLASS = ['sel-0','sel-1','sel-2'];
+
+// ─────────────────────────────────────────────
+// SETTINGS
+// ─────────────────────────────────────────────
+async function openSettings() {
+  showScreen('screenSetup');
+    try {
+    const data = await fetch(`/api/schedule`).then(r => r.json());
+    if (data.minHours) document.getElementById('minHours').value = data.minHours;
+    if (data.maxHours) document.getElementById('maxHours').value = data.maxHours;
+    if (data.nextRunAt) {
+      const nextRun = new Date(data.nextRunAt);
+      const diffMs = nextRun - Date.now();
+      const diffMins = Math.round(diffMs / 60000);
+      const info = document.getElementById('nextRunInfo');
+      const text = document.getElementById('nextRunText');
+      if (diffMins > 0) {
+        const h = Math.floor(diffMins / 60);
+        const m = diffMins % 60;
+        text.innerHTML = `Next photo: <strong>${nextRun.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</strong> today` +
+          (h > 0 ? ` (~${h}h ${m}m away)` : ` (~${m}m away)`);
+      } else {
+        text.innerHTML = `Next photo: <strong>any moment now</strong>`;
+      }
+      info.style.display = 'block';
+    }
+  } catch(e) {
+    console.warn('Could not load schedule:', e);
+  }
+}
+
+async function saveSettings() {
+  const url = document.getElementById('backendUrl').value.trim().replace(/\/$/,'');
+  const minHours = parseFloat(document.getElementById('minHours').value);
+  const maxHours = parseFloat(document.getElementById('maxHours').value);
+
+  if (minHours >= maxHours) { toast('Min must be less than max'); return; }
+  if (minHours < 0.25) { toast('Minimum is 15 minutes (0.25h)'); return; }
+
+  try {
+    const res = await fetch('/api/schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minHours, maxHours }),
+    }).then(r => r.json());
+    if (res.success) {
+      localStorage.setItem('cpMinHours', minHours);
+      localStorage.setItem('cpMaxHours', maxHours);
+      toast(`✓ Next photo in ${minHours}–${maxHours}h window`);
+      showScreen('screenIdle');
+    } else {
+      toast('Error: ' + res.error);
+    }
+  } catch(e) {
+    toast('Could not save schedule: ' + e.message);
+  }
+}
+
+// ─────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data?.type === 'show_caption') loadCaption(e.data);
+      });
+    } catch(e) { console.warn('SW failed:', e); }
+  }
+
+  const savedMin = localStorage.getItem('cpMinHours');
+  const savedMax = localStorage.getItem('cpMaxHours');
+  if (savedMin) document.getElementById('minHours').value = savedMin;
+  if (savedMax) document.getElementById('maxHours').value = savedMax;
+  setStatus('live', 'connected');
+  showScreen('screenIdle');
+  // Auto-subscribe to push on first load
+  if (!localStorage.getItem('cpPushSubscribed')) {
+    await subscribePush();
+    localStorage.setItem('cpPushSubscribed', '1');
+  }
+  await checkForPending();
+  loadHistory();
+});
+
+// ─────────────────────────────────────────────
+// CONNECT
+// ─────────────────────────────────────────────
+async function connectBackend() {
+  const url = document.getElementById('backendUrl').value.trim().replace(/\/$/,'');
+  if (!url) { toast('Enter a URL first'); return; }
+  toast('Connecting…');
+  try {
+    const r = await fetch(`${url}/api/health`);
+    if (!r.ok) throw new Error('Backend not responding');
+    await subscribePush();
+    setStatus('live','connected');
+    showScreen('screenIdle');
+    await checkForPending();
+    loadHistory();
+  } catch(e) {
+    toast('Error: ' + e.message);
+  }
+}
+
+function skipSetup() {
+  showScreen('screenIdle');
+}
+
+// ─────────────────────────────────────────────
+// PUSH SUBSCRIPTION
+// ─────────────────────────────────────────────
+async function subscribePush() {
+  if (!('PushManager' in window)) { toast('Push not supported here'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Notifications blocked — you can check manually'); return; }
+
+  const { key } = await fetch('/api/vapid-public-key').then(r => r.json());
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: b64ToUint8(key),
+  });
+  await fetch('/api/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub),
+  });
+  toast('🔔 Notifications on');
+}
+
+function b64ToUint8(b64) {
+  const padded = b64 + '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob(padded.replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// TRIGGER PIPELINE MANUALLY
+// ─────────────────────────────────────────────
+async function triggerPipeline() {
+  
+  toast('Running pipeline…');
+  setStatus('pending', 'running…');
+  try {
+    await fetch(`/api/trigger`, { method: 'POST' });
+    let attempts = 0;
+    const poll = setInterval(async () => {
+      attempts++;
+      const data = await fetch(`/api/pending`).then(r => r.json());
+      if (!data.none) {
+        clearInterval(poll);
+        loadCaption(data);
+      } else if (attempts >= 10) {
+        clearInterval(poll);
+        setStatus('live', 'connected');
+        toast('Pipeline ran — check back shortly');
+      }
+    }, 3000);
+  } catch(e) {
+    setStatus('live', 'connected');
+    toast('Error: ' + e.message);
+  }
+}
+
+// CHECK PENDING
+// ─────────────────────────────────────────────
+async function checkForPending() {
+  
+  setStatus('pending','checking…');
+  try {
+    const data = await fetch(`/api/pending`).then(r => r.json());
+    if (!data.none) {
+      loadCaption(data);
+    } else {
+      setStatus('live','connected');
+      toast('No new photos yet');
+    }
+  } catch(e) {
+    setStatus('live','connected');
+    toast('Could not reach backend');
+  }
+}
+
+// ─────────────────────────────────────────────
+// LOAD CAPTION UI
+// ─────────────────────────────────────────────
+function loadCaption(data) {
+  pending = data;
+  selected = null;
+
+  // Photo
+  const img = document.getElementById('captionImg');
+  const shimmer = document.getElementById('photoShimmer');
+  img.style.opacity = '0';
+  img.onload = () => { img.style.opacity = '1'; shimmer.style.display = 'none'; };
+  img.src = data.photoUrl;
+  shimmer.style.display = 'block';
+
+  // Time
+  document.getElementById('captionTime').textContent =
+    new Date(data.timestamp).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+
+  // Captions
+  const list = document.getElementById('captionsList');
+  list.innerHTML = data.captions.map((txt, i) => buildCard(i, txt)).join('');
+
+  document.getElementById('confirmBtn').disabled = true;
+  setStatus('pending','pending');
+  showScreen('screenCaption');
+  document.getElementById('captionScroll').scrollTop = 0;
+}
+
+function selectCaption(i) {
+  selected = i;
+  document.querySelectorAll('.caption-card').forEach((el, j) => {
+    el.className = 'caption-card' + (j === i ? ' ' + SEL_CLASS[j] : '');
+  });
+  document.getElementById('confirmBtn').disabled = false;
+}
+
+// ─────────────────────────────────────────────
+// BUILD CAPTION CARD
+// ─────────────────────────────────────────────
+function buildCard(i, txt) {
+  return `
+    <div class="caption-card" id="card-${i}" onclick="selectCaption(${i})">
+      <div class="card-index">${i+1}</div>
+      <div class="card-tone">${TONES[i]}</div>
+      <div class="card-text" id="card-text-${i}">${esc(txt)}</div>
+      <div class="card-edit-area" id="edit-area-${i}" style="display:none">
+        <textarea class="card-textarea" id="textarea-${i}" oninput="onEditInput(${i})" onclick="event.stopPropagation()">${esc(txt)}</textarea>
+        <div class="char-count ok" id="char-count-${i}">${txt.length}/280</div>
+      </div>
+      <button class="card-edit-btn" onclick="event.stopPropagation(); toggleEdit(${i})" title="Edit caption">Edit</button>
+    </div>
+  `;
+}
+
+function toggleEdit(i) {
+  const editArea = document.getElementById(`edit-area-${i}`);
+  const cardText = document.getElementById(`card-text-${i}`);
+  const textarea = document.getElementById(`textarea-${i}`);
+  const isEditing = editArea.style.display !== 'none';
+
+  if (isEditing) {
+    // Save edit back to pending captions
+    const newText = textarea.value.trim();
+    if (newText) {
+      pending.captions[i] = newText;
+      cardText.textContent = newText;
+    }
+    editArea.style.display = 'none';
+    cardText.style.display = 'block';
+  } else {
+    // Open editor
+    textarea.value = pending.captions[i];
+    editArea.style.display = 'block';
+    cardText.style.display = 'none';
+    textarea.focus();
+    textarea.selectionStart = textarea.value.length;
+  }
+}
+
+function onEditInput(i) {
+  const textarea = document.getElementById(`textarea-${i}`);
+  const counter = document.getElementById(`char-count-${i}`);
+  const len = textarea.value.length;
+  counter.textContent = `${len}/280`;
+  counter.className = 'char-count ' + (len > 280 ? 'over' : 'ok');
+}
+
+// ─────────────────────────────────────────────
+// REGENERATE CAPTIONS
+// ─────────────────────────────────────────────
+async function regenerateCaptions() {
+    const btn = document.getElementById('regenBtn');
+  const confirmBtn = document.getElementById('confirmBtn');
+  btn.textContent = 'Regenerating…';
+  btn.disabled = true;
+  confirmBtn.disabled = true;
+  selected = null;
+  try {
+    const res = await fetch(`/api/regenerate`, { method: 'POST' }).then(r => r.json());
+    if (res.success) {
+      pending.captions = res.captions;
+      // Re-render caption cards
+      const list = document.getElementById('captionsList');
+      list.innerHTML = res.captions.map((txt, i) => buildCard(i, txt)).join('');
+      toast('Fresh captions ready!');
+    } else throw new Error(res.error);
+  } catch(e) {
+    toast('Error: ' + e.message);
+  } finally {
+    btn.textContent = '↺ Regenerate captions';
+    btn.disabled = false;
+  }
+}
+
+// ─────────────────────────────────────────────
+// SKIP PHOTO
+// ─────────────────────────────────────────────
+async function skipPhoto() {
+  try {
+    const res = await fetch('/api/skip', { method: 'POST' }).then(r => r.json());
+    if (res.success) {
+      setStatus('live', 'connected');
+      toast('Photo skipped');
+      showScreen('screenIdle');
+    } else {
+      throw new Error(res.error);
+    }
+  } catch(e) {
+    toast('Error: ' + e.message);
+  }
+}
+
+// ─────────────────────────────────────────────
+// SUBMIT
+// ─────────────────────────────────────────────
+async function submitChoice() {
+  if (selected === null) return;
+  const btn = document.getElementById('confirmBtn');
+  btn.textContent = 'Saving…'; btn.disabled = true;
+  // Save any open edits before submitting
+  for (let i = 0; i < 3; i++) {
+    const editArea = document.getElementById(`edit-area-${i}`);
+    if (editArea && editArea.style.display !== 'none') toggleEdit(i);
+  }
+
+  try {
+    const res = await fetch(`/api/choose`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ choiceIndex: selected, editedCaption: pending.captions[selected] }),
+    }).then(r => r.json());
+
+    if (res.success) {
+      document.getElementById('chosenPill').textContent = '\u201c' + res.chosenCaption + '\u201d';
+      setStatus('live','connected');
+      showScreen('screenSuccess');
+    } else throw new Error(res.error);
+  } catch(e) {
+    toast('Error: ' + e.message);
+    btn.textContent = 'Confirm selection'; btn.disabled = false;
+  }
+}
+
+// ─────────────────────────────────────────────
+// HISTORY
+// ─────────────────────────────────────────────
+async function loadHistory() {
+    try {
+    const items = await fetch(`/api/history`).then(r => r.json());
+    if (!items.length) return;
+    const wrap = document.getElementById('historyWrap');
+    const list = document.getElementById('historyList');
+    wrap.style.display = 'block';
+    list.innerHTML = items.slice(0,5).map(it => `
+      <div class="hist-item">
+        <img class="hist-thumb" src="${esc(it.photoUrl)}" onerror="this.style.display='none'" />
+        <div>
+          <div class="hist-caption">${esc(it.chosenCaption)}</div>
+          <div class="hist-time">${new Date(it.timestamp).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</div>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function setStatus(dot, label) {
+  document.getElementById('statusDot').className = 'dot ' + dot;
+  document.getElementById('statusLabel').textContent = label;
+}
+
+let _tt;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('up');
+  clearTimeout(_tt);
+  _tt = setTimeout(() => t.classList.remove('up'), 3000);
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

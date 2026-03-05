@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "massageincometracker"
+  },
+  "targets": {
+    "twittertry2": {
+      "hosting": {
+        "twittertry2": [
+          "twittertry2"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
