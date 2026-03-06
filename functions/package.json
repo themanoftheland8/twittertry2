@@ -6,7 +6,7 @@
     "deploy": "firebase deploy"
   },
   "engines": {
-    "node": "22"
+    "node": "20"
   },
   "main": "index.js",
   "dependencies": {
@@ -15,7 +15,9 @@
     "web-push": "^3.6.7",
     "axios": "^1.6.0",
     "googleapis": "^131.0.0",
-    "cors": "^2.8.5"
+    "cors": "^2.8.5",
+    "sharp": "^0.33.0",
+    "twitter-api-v2": "^1.29.0"
   },
   "private": true
 }

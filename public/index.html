@@ -188,6 +188,53 @@
       display: block;
       margin-bottom: 6px;
     }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+    }
+    .toggle-label {
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .toggle-label span {
+      display: block;
+      font-size: 0.7rem;
+      margin-top: 3px;
+      opacity: 0.6;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.1);
+      border-radius: 24px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .toggle-slider:before {
+      content: "";
+      position: absolute;
+      width: 18px; height: 18px;
+      left: 3px; bottom: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--amber); }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(20px); }
+
     .input-suffix {
       position: absolute;
       right: 4px;
@@ -590,6 +637,19 @@
         </div>
       </div>
 
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:4px 14px;">
+        <div class="toggle-row">
+          <div class="toggle-label">
+            Post to X / Twitter
+            <span>Requires active API credits</span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="postToTwitter" onchange="saveTwitterToggle(this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
       <div id="nextRunInfo" style="display:none; font-size:11px; color:var(--muted); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 14px; line-height:1.7">
         <div id="nextRunText"></div>
       </div>
@@ -651,8 +711,9 @@
       <div class="checkmark">✓</div>
       <div class="success-heading">Saved!</div>
       <div class="chosen-pill" id="chosenPill"></div>
-      <p class="success-note">Logged to Google Sheets · Pending post</p>
-      <button class="btn btn-ghost" style="max-width:180px;margin-top:8px" onclick="showScreen('screenIdle');loadHistory()">Back</button>
+      <p class="success-note" id="successNote">Logged to Google Sheets · Posting to Twitter…</p>
+      <a id="tweetLink" href="#" target="_blank" style="display:none; font-size:11px; color:var(--blue); letter-spacing:0.08em; text-transform:uppercase; text-decoration:none; margin-top:4px">View tweet →</a>
+      <button class="btn btn-ghost" style="max-width:180px;margin-top:16px" onclick="showScreen('screenIdle');loadHistory()">Back</button>
     </div>
   </div>
 
@@ -1011,6 +1072,16 @@ async function submitChoice() {
     if (res.success) {
       document.getElementById('chosenPill').textContent = '\u201c' + res.chosenCaption + '\u201d';
       setStatus('live','connected');
+      const noteEl = document.getElementById('successNote');
+      const linkEl = document.getElementById('tweetLink');
+      if (res.tweetId) {
+        noteEl.textContent = 'Logged to Sheets · Posted to Twitter';
+        linkEl.href = `https://twitter.com/i/web/status/${res.tweetId}`;
+        linkEl.style.display = 'block';
+      } else {
+        noteEl.textContent = 'Logged to Sheets · Saved to Drive';
+        linkEl.style.display = 'none';
+      }
       showScreen('screenSuccess');
     } else throw new Error(res.error);
   } catch(e) {

@@ -14,10 +14,10 @@ firebase functions:secrets:set GOOGLE_REFRESH_TOKEN
 
 # 2. SET CONFIG (non-sensitive runtime config)
 firebase functions:config:set \
-  app.admin_email="themanoftheland8@gmail.com" \
-  app.google_photos_album_id="AF1QipO_Jn8N2hYfw1tpF5VQ7OxLbzsJQIybUe8B4be-" \
-  app.google_sheets_id="1G88eSmoLiGNIgRkpT26sXPBBsvEgvfn2pmEnnguYYfI" \
-  app.cron_schedule="every 36 hours"
+  app.admin_email="your@email.com" \
+  app.google_photos_album_id="YOUR_ALBUM_ID" \
+  app.google_sheets_id="YOUR_SHEET_ID" \
+  app.cron_schedule="every 60 minutes"
 
 # ─────────────────────────────────────────────
 # CRON SCHEDULE OPTIONS (Firebase Cloud Scheduler syntax)
@@ -50,3 +50,9 @@ firebase functions:config:set \
 # GOOGLE_PHOTOS_ALBUM_ID=...
 # GOOGLE_SHEETS_ID=...
 # CRON_SCHEDULE=every 60 minutes
+
+# Twitter secrets
+firebase functions:secrets:set TWITTER_API_KEY
+firebase functions:secrets:set TWITTER_API_SECRET
+firebase functions:secrets:set TWITTER_ACCESS_TOKEN
+firebase functions:secrets:set TWITTER_ACCESS_SECRET
